@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shadow root diff and move test</title>
+  <style>
+    body {
+      margin: 0 auto;
+      max-width: 760px;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.4;
+    }
+
+    section {
+      margin: 0 0 24px;
+      padding: 12px;
+      border: 1px solid #ccc;
+    }
+
+    h2 {
+      margin: 0 0 8px;
+      font-size: 18px;
+    }
+
+    #tiles {
+      display: grid;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Shadow root diff and move test</h1>
+  <p>
+    The content below depends on a step number. The step goes up by one every minute, or set it yourself with
+    <code>?step=7</code>. Two checks with different steps give inserted, removed and moved content inside shadow roots.
+  </p>
+
+  <section>
+    <h2>1. Light DOM (control)</h2>
+    <p id="light-step"></p>
+  </section>
+
+  <section>
+    <h2>2. Declarative shadow root: changed text</h2>
+    <div id="declarative">
+      <template shadowrootmode="open">
+        <style>p { margin: 4px 0; }</style>
+        <p>This paragraph is written in the page source inside a declarative shadow root and never changes.</p>
+        <p id="step"></p>
+      </template>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. Shadow root: items added and removed</h2>
+    <div id="add-remove"></div>
+  </section>
+
+  <section>
+    <h2>4. Shadow root: list items that move</h2>
+    <div id="move-list"></div>
+  </section>
+
+  <section>
+    <h2>5. Shadow root: table rows that move</h2>
+    <div id="move-table"></div>
+  </section>
+
+  <section>
+    <h2>6. Components added, removed and moved (content in each component's own shadow root)</h2>
+    <div id="tiles"></div>
+  </section>
+
+  <section>
+    <h2>7. Nested shadow roots</h2>
+    <div id="nested"></div>
+  </section>
+
+  <section>
+    <h2>8. Long unchanged block inside a shadow root</h2>
+    <div id="long-block"></div>
+  </section>
+
+  <section>
+    <h2>9. Closed shadow root</h2>
+    <div id="closed"></div>
+  </section>
+
+  <script>
+    const stepParam = new URLSearchParams(location.search).get('step');
+    const step = stepParam === null ? Math.floor(Date.now() / 60000) : Number(stepParam);
+
+    const ITEMS = [
+      { id: 'amber', title: 'Amber lighthouse', text: 'The amber lighthouse keeper logs every passing ship before sunrise.' },
+      { id: 'birch', title: 'Birch workshop', text: 'A birch workshop turns fallen branches into chairs for the village school.' },
+      { id: 'cobalt', title: 'Cobalt ferry', text: 'The cobalt ferry crosses the narrow strait eleven times each working day.' },
+      { id: 'dune', title: 'Dune observatory', text: 'Dune observatory staff measure how far the sand ridge travels each winter.' },
+      { id: 'ember', title: 'Ember bakery', text: 'Ember bakery lights its stone oven long before the first tram leaves.' },
+      { id: 'fjord', title: 'Fjord library', text: 'The fjord library lends waterproof maps to kayakers from the north pier.' },
+      { id: 'garnet', title: 'Garnet orchard', text: 'Garnet orchard pickers sort the late plums by colour into wooden crates.' },
+      { id: 'harbor', title: 'Harbor clocktower', text: 'The harbor clocktower rings twice when the evening tide starts to turn.' },
+    ];
+
+    function rotate(items, by) {
+      const offset = by % items.length;
+      return [...items.slice(offset), ...items.slice(0, offset)];
+    }
+
+    function element(tag, text, attributes = {}) {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      for (const [name, value] of Object.entries(attributes)) {
+        node.setAttribute(name, value);
+      }
+      return node;
+    }
+
+    function openRoot(hostId, css) {
+      const root = document.getElementById(hostId).attachShadow({ mode: 'open' });
+      root.append(element('style', css));
+      return root;
+    }
+
+    document.getElementById('light-step').textContent = `Light DOM step ${step}.`;
+
+    document.getElementById('declarative').shadowRoot.getElementById('step').textContent =
+      `Declarative shadow root step ${step}.`;
+
+    const addRemoveRoot = openRoot('add-remove', 'li { margin: 4px 0; }');
+    const addRemoveList = document.createElement('ul');
+    ITEMS.filter((item, index) => (index + step) % 3 !== 0)
+      .forEach((item) => addRemoveList.append(element('li', item.text)));
+    addRemoveRoot.append(addRemoveList);
+
+    const moveListRoot = openRoot('move-list', 'li { margin: 4px 0; } a { color: #0a58ca; }');
+    const moveList = document.createElement('ol');
+    rotate(ITEMS.slice(0, 6), step).forEach((item) => {
+      const row = element('li', `${item.text} `);
+      row.append(element('a', `About ${item.title}`, { href: `#${item.id}` }));
+      moveList.append(row);
+    });
+    moveListRoot.append(moveList);
+
+    const moveTableRoot = openRoot('move-table', 'table { border-collapse: collapse; } td, th { padding: 4px 8px; border: 1px solid #999; }');
+    const table = document.createElement('table');
+    const header = document.createElement('tr');
+    header.append(element('th', 'Place'), element('th', 'Note'));
+    table.append(header);
+    rotate(ITEMS.slice(0, 5), ITEMS.length - (step % 5)).forEach((item) => {
+      const row = document.createElement('tr');
+      row.append(element('td', item.title), element('td', item.text));
+      table.append(row);
+    });
+    moveTableRoot.append(table);
+
+    customElements.define('demo-tile', class extends HTMLElement {
+      connectedCallback() {
+        if (this.shadowRoot) {
+          return;
+        }
+        const root = this.attachShadow({ mode: 'open' });
+        root.append(
+          element('style', ':host { display: block; padding: 8px; border: 1px solid #999; } h3 { margin: 0 0 4px; font-size: 16px; } p { margin: 0; }'),
+          element('h3', this.getAttribute('tile-title')),
+          element('p', this.getAttribute('tile-text')),
+        );
+      }
+    });
+    const tiles = document.getElementById('tiles');
+    rotate(ITEMS, step)
+      .filter((item) => (ITEMS.indexOf(item) + step) % 4 !== 0)
+      .forEach((item) => tiles.append(element('demo-tile', '', { 'tile-title': item.title, 'tile-text': item.text })));
+
+    const outerRoot = openRoot('nested', 'div { margin: 4px 0; padding: 8px; border: 1px dashed #999; } p { margin: 4px 0; }');
+    outerRoot.append(element('p', 'Outer shadow root: this line never changes.'));
+    const innerHost = document.createElement('div');
+    outerRoot.append(innerHost);
+    const innerRoot = innerHost.attachShadow({ mode: 'open' });
+    innerRoot.append(
+      element('style', 'p { margin: 4px 0; }'),
+      element('p', 'Inner shadow root: this line never changes.'),
+      element('p', `Inner shadow root step ${step}.`),
+      element('p', ITEMS[step % ITEMS.length].text),
+    );
+
+    const longRoot = openRoot('long-block', 'p { margin: 4px 0; }');
+    longRoot.append(element('p', `Top of the long block, step ${step}.`));
+    for (let line = 1; line <= 40; line += 1) {
+      longRoot.append(element('p', `Unchanged line ${line} of 40 inside the shadow root. ${ITEMS[line % ITEMS.length].text}`));
+    }
+    longRoot.append(element('p', `Bottom of the long block, step ${step}.`));
+
+    const closedRoot = document.getElementById('closed').attachShadow({ mode: 'closed' });
+    closedRoot.append(
+      element('p', 'Closed shadow root: this line never changes.'),
+      element('p', `Closed shadow root step ${step}.`),
+    );
+  </script>
+</body>
+</html>
