@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mini shadow root test</title>
+</head>
+<body>
+  <h1>Mini shadow root test</h1>
+  <p id="light"></p>
+  <div id="host"></div>
+
+  <script>
+    const now = Date.now();
+    document.getElementById('light').textContent = `Normal text ${now}`;
+    const root = document.getElementById('host').attachShadow({ mode: 'open' });
+    const line = document.createElement('p');
+    line.textContent = `Shadow root text ${now}`;
+    root.append(line);
+  </script>
+</body>
+</html>
